@@ -1,0 +1,211 @@
+<html lang="en">
+
+<head>
+    <title>Sample Page</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebRTC Socket.IO</title>
+     <script src="https://cdn.socket.io/4.5.4/socket.io.min.js" defer></script>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f4f7fb;
+            margin: 0;
+            padding: 20px;
+            color: #0f172a;
+        }
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        h1 {
+            margin: 0;
+            font-size: 2rem;
+        }
+        p {
+            margin: 8px 0 0;
+            color: #475569;
+        }
+        .video-wrapper {
+            position: relative;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
+            padding: 20px;
+        }
+        .video-container {
+            display: grid; /* OLD: positioned elements on top of each other */
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); /* NEW: place camera and preview side by side */
+            gap: 16px;
+            background: transparent;
+            border-radius: 12px;
+        }
+        .video-pane {
+            position: relative;
+            background: #111827;
+            border-radius: 12px;
+            overflow: hidden;
+            min-height: 200px;
+        }
+        .video-pane h3 {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            margin: 0;
+            padding: 6px 12px;
+            font-size: 0.9rem;
+            background: rgba(15, 23, 42, 0.7);
+            color: #f8fafc;
+            border-radius: 999px;
+            z-index: 2;
+        }
+        .video-pane video,
+        .video-pane canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .video-pane canvas {
+            background: #0f172a;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 999px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        #startBtn {
+            background: #2563eb;
+            color: white;
+        }
+        #stopBtn {
+            background: #ef4444;
+            color: white;
+            display: none;
+        }
+        button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.25);
+        }
+        .metrics {
+            margin-top: 24px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 16px;
+        }
+        .preview-card {
+            margin-top: 24px;
+            background: white;
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+        .preview-card h3 {
+            margin: 0 0 12px;
+            font-size: 1.1rem;
+        }
+        .preview-card canvas {
+            width: 100%;
+            max-width: 100%;
+            display: block;
+            border-radius: 12px;
+            background: #111827;
+            aspect-ratio: 16 / 9;
+        }
+        .metric {
+            background: white;
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+        .metric-label {
+            font-size: 0.85rem;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 6px;
+        }
+        .metric-value {
+            font-size: 1.75rem;
+            font-weight: 600;
+        }
+        pre {
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 16px;
+            border-radius: 12px;
+            overflow-x: auto;
+        }
+    </style>
+
+</head>
+
+<div class="container">
+        <header>
+            <h1>Minimal WebRTC Socket.IO Demo</h1>
+            <p>Streams camera frames from the browser to Flask via Socket.IO and echoes feedback.</p>
+        </header>
+
+        <div class="video-wrapper">
+            <div class="video-container">
+                <!-- <div class="video-pane"> ... overlay layout ... </div> // OLD: single overlay showing only processed frame -->
+                <div class="video-pane">
+                    <h3>Live Camera</h3>
+                    <video id="videoElement" autoplay playsinline muted></video>
+                </div>
+                <div class="video-pane">
+                    <h3>Frame Sent To Server</h3>
+                    <canvas id="previewCanvas"></canvas>
+                </div>
+                <canvas id="canvas" style="display: none;"></canvas>
+            </div>
+            <!-- <div class="preview-card"> ... </div> // OLD: extra preview pane removed per user request -->
+
+            <div class="controls">
+                <button id="startBtn">Start Camera &amp; Stream</button>
+                <button id="stopBtn">Stop</button>
+            </div>
+
+            <div class="metrics">
+                <div class="metric">
+                    <div class="metric-label">Frames Sent</div>
+                    <div class="metric-value" id="frames">0</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">FPS</div>
+                    <div class="metric-value" id="fps">0</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Latency (ms)</div>
+                    <div class="metric-value" id="latency">0</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Frame Size (KB)</div>
+                    <div class="metric-value" id="frameSize">0</div>
+                </div>
+            </div>
+
+
+            <h3 style="margin-top: 28px;">Server Feedback</h3>
+            <pre id="serverFeedback">Waiting for data...</pre>
+        </div>
+    </div>
+
+</html>
